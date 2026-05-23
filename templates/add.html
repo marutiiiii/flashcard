@@ -1,0 +1,364 @@
+{% extends "base.html" %}
+
+{% block title %}Brainwave - Add Flashcard{% endblock %}
+
+{% block extra_head %}
+<style>
+    .editor-layout {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 2.5rem;
+        align-items: start;
+    }
+
+    .editor-card {
+        padding: 2rem;
+    }
+
+    .editor-title {
+        font-size: 1.75rem;
+        margin-bottom: 0.5rem;
+        background: var(--accent-gradient);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+
+    .editor-subtitle {
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+        margin-bottom: 2rem;
+    }
+
+    /* Live Preview Section styling */
+    .preview-section {
+        position: sticky;
+        top: 6rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+        align-items: center;
+    }
+
+    .preview-header {
+        align-self: flex-start;
+        font-size: 1.2rem;
+        color: var(--text-secondary);
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    /* Standard Card Flip Engine for Live Preview */
+    .preview-card-container {
+        perspective: 1000px;
+        width: 100%;
+        max-width: 440px;
+        height: 280px;
+    }
+
+    .preview-card-inner {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        text-align: center;
+        transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        transform-style: preserve-3d;
+    }
+
+    .preview-card-container.flipped .preview-card-inner {
+        transform: rotateY(180deg);
+    }
+
+    .preview-card-front, .preview-card-back {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        -webkit-backface-visibility: hidden;
+        backface-visibility: hidden;
+        border-radius: var(--border-radius-md);
+        border: 1px solid var(--surface-border);
+        padding: 2rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        box-shadow: var(--shadow-lg);
+        text-align: left;
+    }
+
+    .preview-card-front {
+        background: var(--surface-color);
+        border-color: rgba(99, 102, 241, 0.25);
+    }
+
+    .preview-card-back {
+        background: var(--surface-hover);
+        transform: rotateY(180deg);
+        border-color: rgba(6, 182, 212, 0.25);
+    }
+
+    .preview-card-body {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        margin: 1.5rem 0;
+        overflow-y: auto;
+    }
+
+    .preview-text {
+        font-size: 1.15rem;
+        line-height: 1.6;
+        font-weight: 500;
+        color: var(--text-primary);
+        word-break: break-word;
+    }
+
+    .preview-placeholder {
+        color: var(--text-muted);
+        font-style: italic;
+        font-weight: 400;
+    }
+
+    .preview-card-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-top: 1px solid rgba(255, 255, 255, 0.05);
+        padding-top: 0.75rem;
+    }
+
+    .preview-flip-hint {
+        font-size: 0.75rem;
+        color: var(--primary);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 0.25rem;
+        background: none;
+        border: none;
+        font-weight: 600;
+    }
+
+    .preview-flip-hint:hover {
+        color: var(--text-primary);
+    }
+
+    @media (max-width: 992px) {
+        .editor-layout {
+            grid-template-columns: 1fr;
+            gap: 2.5rem;
+        }
+
+        .preview-section {
+            position: static;
+        }
+        
+        .preview-card-container {
+            max-width: 100%;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="editor-layout">
+    <!-- Creation Form Card -->
+    <div class="glass-panel editor-card">
+        <h1 class="editor-title">Create Flashcard</h1>
+        <p class="editor-subtitle">Create structured learning prompts. View active adjustments instantly on the side screen preview.</p>
+
+        <form action="{{ url_for('add') }}" method="POST">
+            <!-- Front Prompt -->
+            <div class="form-group">
+                <label for="front-input" class="form-label">Front (Question or Prompt)</label>
+                <textarea 
+                    id="front-input" 
+                    name="front" 
+                    class="form-control" 
+                    placeholder="Enter the question, concept, or term to memorize..."
+                    required
+                >{{ front if front else '' }}</textarea>
+            </div>
+
+            <!-- Back Answer -->
+            <div class="form-group">
+                <label for="back-input" class="form-label">Back (Answer or Explanation)</label>
+                <textarea 
+                    id="back-input" 
+                    name="back" 
+                    class="form-control" 
+                    placeholder="Enter the explanation, answer, or code block..."
+                    required
+                >{{ back if back else '' }}</textarea>
+            </div>
+
+            <!-- Row: Category & Difficulty -->
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 2rem;">
+                <!-- Category Autocomplete Input -->
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="category-input" class="form-label">Category</label>
+                    <input 
+                        type="text" 
+                        id="category-input" 
+                        name="category" 
+                        class="form-control" 
+                        placeholder="e.g. JavaScript, Geography"
+                        value="{{ category if category else '' }}"
+                        list="categories-list"
+                        autocomplete="off"
+                    >
+                    <datalist id="categories-list">
+                        {% for cat in categories %}
+                            <option value="{{ cat }}">
+                        {% endfor %}
+                    </datalist>
+                </div>
+
+                <!-- Difficulty Select -->
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="difficulty-input" class="form-label">Difficulty</label>
+                    <select id="difficulty-input" name="difficulty" class="form-control">
+                        <option value="Easy" {% if difficulty == 'Easy' %}selected{% endif %}>Easy</option>
+                        <option value="Medium" {% if difficulty == 'Medium' or not difficulty %}selected{% endif %}>Medium</option>
+                        <option value="Hard" {% if difficulty == 'Hard' %}selected{% endif %}>Hard</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div style="display: flex; gap: 1rem;">
+                <button type="submit" class="btn btn-primary" style="flex: 2;">
+                    <i data-lucide="check" style="width: 18px; height: 18px;"></i> Save Flashcard
+                </button>
+                <a href="{{ url_for('index') }}" class="btn btn-secondary" style="flex: 1;">
+                    Cancel
+                </a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Live Preview Dynamic Frame -->
+    <div class="preview-section">
+        <h2 class="preview-header">
+            <i data-lucide="eye" style="width: 18px; height: 18px; color: var(--primary);"></i>
+            Real-time Live Preview
+        </h2>
+
+        <!-- Interactive flipping preview card -->
+        <div class="preview-card-container" id="preview-container" onclick="togglePreviewFlip()">
+            <div class="preview-card-inner">
+                <!-- Front Side -->
+                <div class="preview-card-front">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span id="preview-category-badge" class="badge" style="background: rgba(255,255,255,0.05); color: var(--text-secondary); border: 1px solid var(--surface-border)">
+                            General
+                        </span>
+                        <span id="preview-difficulty-badge" class="badge badge-medium">
+                            Medium
+                        </span>
+                    </div>
+                    <div class="preview-card-body">
+                        <p class="preview-text" id="preview-front-text">
+                            <span class="preview-placeholder">Enter front text in the form editor to preview...</span>
+                        </p>
+                    </div>
+                    <div class="preview-card-footer">
+                        <button class="preview-flip-hint">
+                            <i data-lucide="repeat" style="width: 14px; height: 14px;"></i> Click Card to Flip
+                        </button>
+                        <span style="font-size: 0.75rem; color: var(--text-muted);">Front Face</span>
+                    </div>
+                </div>
+
+                <!-- Back Side -->
+                <div class="preview-card-back">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span class="badge" style="background: rgba(255,255,255,0.05); color: var(--text-secondary); border: 1px solid var(--surface-border)">
+                            Answer Explanation
+                        </span>
+                        <span id="preview-difficulty-badge-back" class="badge badge-medium">
+                            Medium
+                        </span>
+                    </div>
+                    <div class="preview-card-body">
+                        <p class="preview-text" id="preview-back-text">
+                            <span class="preview-placeholder">Enter back explanation text to preview...</span>
+                        </p>
+                    </div>
+                    <div class="preview-card-footer">
+                        <button class="preview-flip-hint">
+                            <i data-lucide="corner-up-left" style="width: 14px; height: 14px;"></i> Click Card to Flip
+                        </button>
+                        <span style="font-size: 0.75rem; color: var(--text-muted);">Back Face</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const frontInput = document.getElementById('front-input');
+    const backInput = document.getElementById('back-input');
+    const categoryInput = document.getElementById('category-input');
+    const difficultyInput = document.getElementById('difficulty-input');
+
+    const previewFrontText = document.getElementById('preview-front-text');
+    const previewBackText = document.getElementById('preview-back-text');
+    const previewCategoryBadge = document.getElementById('preview-category-badge');
+    const previewDifficultyBadge = document.getElementById('preview-difficulty-badge');
+    const previewDifficultyBadgeBack = document.getElementById('preview-difficulty-badge-back');
+    const previewContainer = document.getElementById('preview-container');
+
+    // Input handlers to bind values
+    function updateLivePreview() {
+        // Front Prompt
+        if (frontInput.value.trim()) {
+            previewFrontText.textContent = frontInput.value;
+            previewFrontText.classList.remove('preview-placeholder');
+        } else {
+            previewFrontText.innerHTML = '<span class="preview-placeholder">Enter front text in the form editor to preview...</span>';
+        }
+
+        // Back Answer
+        if (backInput.value.trim()) {
+            previewBackText.textContent = backInput.value;
+            previewBackText.classList.remove('preview-placeholder');
+        } else {
+            previewBackText.innerHTML = '<span class="preview-placeholder">Enter back explanation text to preview...</span>';
+        }
+
+        // Category Tag
+        previewCategoryBadge.textContent = categoryInput.value.trim() ? categoryInput.value.trim() : 'General';
+
+        // Difficulty Badge Color Adjustments
+        const difficulty = difficultyInput.value;
+        
+        // Remove existing badge classes
+        previewDifficultyBadge.className = 'badge';
+        previewDifficultyBadgeBack.className = 'badge';
+        
+        const badgeClass = `badge-${difficulty.toLowerCase()}`;
+        previewDifficultyBadge.classList.add(badgeClass);
+        previewDifficultyBadgeBack.classList.add(badgeClass);
+        
+        previewDifficultyBadge.textContent = difficulty;
+        previewDifficultyBadgeBack.textContent = difficulty;
+    }
+
+    // Toggle Preview Card Flip
+    function togglePreviewFlip() {
+        previewContainer.classList.toggle('flipped');
+    }
+
+    // Listen to form input events for instant preview updates
+    frontInput.addEventListener('input', updateLivePreview);
+    backInput.addEventListener('input', updateLivePreview);
+    categoryInput.addEventListener('input', updateLivePreview);
+    difficultyInput.addEventListener('change', updateLivePreview);
+
+    // Initial load sync
+    updateLivePreview();
+</script>
+{% endblock %}
