@@ -1,0 +1,742 @@
+{% extends "base.html" %}
+
+{% block title %}Brainwave - Study Session{% endblock %}
+
+{% block extra_head %}
+<style>
+    .quiz-container {
+        max-width: 680px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+    }
+
+    /* Filter configure bar */
+    .quiz-selector-bar {
+        padding: 1rem 1.5rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+    }
+
+    .quiz-selector-form {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        width: 100%;
+    }
+
+    .quiz-selector-form select {
+        padding: 0.5rem 1rem;
+        font-size: 0.85rem;
+        border-radius: var(--border-radius-sm);
+    }
+
+    /* Quiz Stats Bar */
+    .quiz-progress-section {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .quiz-progress-text {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+        font-weight: 500;
+    }
+
+    .quiz-progress-track {
+        height: 8px;
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 999px;
+        overflow: hidden;
+        border: 1px solid var(--surface-border);
+    }
+
+    .quiz-progress-bar {
+        height: 100%;
+        background: var(--accent-gradient);
+        width: 0%;
+        border-radius: 999px;
+        transition: width 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .session-stats-mini {
+        display: flex;
+        gap: 1rem;
+        font-size: 0.85rem;
+    }
+
+    .session-stat {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+    }
+
+    /* Study Card Area */
+    .study-deck-viewport {
+        height: 380px;
+        perspective: 1200px;
+        position: relative;
+        width: 100%;
+    }
+
+    .study-card {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        transform-style: preserve-3d;
+        transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s ease, left 0.4s ease;
+        cursor: pointer;
+    }
+
+    /* 3D Flip Mechanics */
+    .study-deck-viewport.flipped .study-card {
+        transform: rotateY(180deg);
+    }
+
+    /* Card face layouts */
+    .face-front, .face-back {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        -webkit-backface-visibility: hidden;
+        backface-visibility: hidden;
+        border-radius: var(--border-radius-md);
+        border: 1px solid var(--surface-border);
+        padding: 2.5rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        box-shadow: var(--shadow-lg);
+    }
+
+    .face-front {
+        background: var(--surface-color);
+        border-color: rgba(99, 102, 241, 0.25);
+    }
+
+    .face-back {
+        background: var(--surface-hover);
+        transform: rotateY(180deg);
+        border-color: rgba(6, 182, 212, 0.25);
+    }
+
+    .face-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        padding-bottom: 0.75rem;
+    }
+
+    .face-body {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 1.5rem 0;
+        overflow-y: auto;
+    }
+
+    .prompt-text {
+        font-size: 1.4rem;
+        line-height: 1.6;
+        font-weight: 600;
+        color: var(--text-primary);
+        font-family: 'Outfit', sans-serif;
+    }
+
+    .answer-text {
+        font-size: 1.15rem;
+        line-height: 1.7;
+        font-weight: 400;
+        color: #e2e8f0;
+    }
+
+    .face-footer {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        border-top: 1px solid rgba(255, 255, 255, 0.05);
+        padding-top: 0.75rem;
+        color: var(--text-muted);
+        font-size: 0.8rem;
+    }
+
+    /* Active actions during quiz */
+    .controls-panel {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+        margin-top: 1rem;
+    }
+
+    .action-row {
+        display: flex;
+        gap: 1rem;
+        width: 100%;
+        justify-content: center;
+    }
+
+    .quiz-action-btn {
+        flex: 1;
+        max-width: 240px;
+        padding: 0.85rem;
+        font-size: 1rem;
+    }
+
+    /* Keyboard keys mockups */
+    .shortcut-legend {
+        display: flex;
+        gap: 1.25rem;
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        margin-top: 0.5rem;
+    }
+
+    .key-badge {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-bottom: 3px solid rgba(255, 255, 255, 0.2);
+        border-radius: 4px;
+        padding: 0.1rem 0.4rem;
+        font-family: monospace;
+        color: var(--text-primary);
+        margin-right: 0.25rem;
+    }
+
+    /* Slide active animation wrapper */
+    .slide-left {
+        animation: slideLeftOut 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .slide-right {
+        animation: slideRightOut 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .slide-in {
+        animation: slideInFromRight 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes slideLeftOut {
+        to {
+            transform: translateX(-150%) rotate(-10deg);
+            opacity: 0;
+        }
+    }
+
+    @keyframes slideRightOut {
+        to {
+            transform: translateX(150%) rotate(10deg);
+            opacity: 0;
+        }
+    }
+
+    @keyframes slideInFromRight {
+        from {
+            transform: translateX(100%) scale(0.9);
+            opacity: 0;
+        }
+        to {
+            transform: translateX(0) scale(1);
+            opacity: 1;
+        }
+    }
+
+    /* End Screen Session */
+    .end-screen {
+        padding: 3rem 2rem;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1.5rem;
+    }
+
+    .trophy-glow {
+        width: 90px;
+        height: 90px;
+        border-radius: 50%;
+        background: rgba(99, 102, 241, 0.1);
+        color: #f59e0b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(245, 158, 11, 0.2);
+        box-shadow: 0 0 30px rgba(245, 158, 11, 0.15);
+        margin-bottom: 0.5rem;
+    }
+
+    .metric-bubble-group {
+        display: flex;
+        gap: 2rem;
+        margin: 1rem 0;
+    }
+
+    .metric-bubble {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--surface-border);
+        border-radius: var(--border-radius-md);
+        padding: 1.25rem 2rem;
+        text-align: center;
+        min-width: 140px;
+    }
+
+    .metric-bubble-val {
+        font-size: 2rem;
+        font-weight: 700;
+        font-family: 'Outfit', sans-serif;
+        color: var(--text-primary);
+    }
+    
+    .metric-bubble-lbl {
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        margin-top: 0.25rem;
+    }
+
+    @media (max-width: 768px) {
+        .quiz-selector-bar {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .quiz-selector-form {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .metric-bubble-group {
+            flex-direction: column;
+            gap: 1rem;
+            width: 100%;
+        }
+
+        .study-deck-viewport {
+            height: 320px;
+        }
+        
+        .face-front, .face-back {
+            padding: 1.5rem;
+        }
+
+        .prompt-text {
+            font-size: 1.2rem;
+        }
+
+        .answer-text {
+            font-size: 1rem;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="quiz-container">
+    
+    <!-- Config Filter Strip -->
+    <div class="quiz-selector-bar glass-panel" id="config-bar">
+        <form action="{{ url_for('quiz') }}" method="GET" class="quiz-selector-form">
+            <span style="font-size: 0.9rem; font-weight: 600; color: var(--text-secondary); white-space: nowrap; display: flex; align-items: center; gap: 0.4rem;">
+                <i data-lucide="sliders" style="width: 16px; height: 16px; color: var(--primary);"></i>
+                Study Mode:
+            </span>
+            <!-- Category dropdown -->
+            <select name="category" class="form-control" onchange="this.form.submit()">
+                <option value="All">All Categories</option>
+                {% for cat in categories %}
+                    <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+                {% endfor %}
+            </select>
+            
+            <!-- Difficulty selector -->
+            <select name="difficulty" class="form-control" onchange="this.form.submit()">
+                <option value="All">All Difficulties</option>
+                <option value="Easy" {% if selected_difficulty == 'Easy' %}selected{% endif %}>Easy</option>
+                <option value="Medium" {% if selected_difficulty == 'Medium' %}selected{% endif %}>Medium</option>
+                <option value="Hard" {% if selected_difficulty == 'Hard' %}selected{% endif %}>Hard</option>
+            </select>
+        </form>
+    </div>
+
+    <!-- Active Deck Interface -->
+    <div id="active-quiz-interface" style="display: flex; flex-direction: column; gap: 1.5rem;">
+        <!-- Stats Tracker -->
+        <div class="quiz-progress-section">
+            <div class="quiz-progress-text">
+                <span id="card-index-indicator">Card 1 of --</span>
+                <div class="session-stats-mini">
+                    <div class="session-stat" style="color: var(--easy-color);">
+                        <i data-lucide="check-circle" style="width: 14px; height: 14px;"></i>
+                        <span id="session-correct">0</span>
+                    </div>
+                    <div class="session-stat" style="color: var(--hard-color);">
+                        <i data-lucide="x-circle" style="width: 14px; height: 14px;"></i>
+                        <span id="session-incorrect">0</span>
+                    </div>
+                </div>
+            </div>
+            <div class="quiz-progress-track">
+                <div class="quiz-progress-bar" id="quiz-progress-bar"></div>
+            </div>
+        </div>
+
+        <!-- 3D Interactive Card Frame -->
+        <div class="study-deck-viewport" id="deck-viewport" onclick="handleCardClick()">
+            <div class="study-card" id="active-card">
+                <!-- FRONT FACE -->
+                <div class="face-front">
+                    <div class="face-header">
+                        <span class="badge" id="card-cat-badge" style="background: rgba(255,255,255,0.05); color: var(--text-secondary); border: 1px solid var(--surface-border)">
+                            General
+                        </span>
+                        <span class="badge" id="card-diff-badge">
+                            Medium
+                        </span>
+                    </div>
+                    <div class="face-body">
+                        <p class="prompt-text" id="front-prompt-text">...</p>
+                    </div>
+                    <div class="face-footer">
+                        <span><i data-lucide="help-circle" style="width: 14px; height: 14px; vertical-align: middle; margin-right: 0.25rem;"></i> Tap card or press space to reveal answer</span>
+                    </div>
+                </div>
+
+                <!-- BACK FACE -->
+                <div class="face-back">
+                    <div class="face-header">
+                        <span class="badge" id="card-cat-badge-back" style="background: rgba(255,255,255,0.05); color: var(--text-secondary); border: 1px solid var(--surface-border)">
+                            Explanation
+                        </span>
+                        <span class="badge" id="card-diff-badge-back">
+                            Medium
+                        </span>
+                    </div>
+                    <div class="face-body">
+                        <p class="answer-text" id="back-answer-text">...</p>
+                    </div>
+                    <div class="face-footer">
+                        <span>Rate difficulty below to proceed</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dynamic Controls -->
+        <div class="controls-panel">
+            <!-- Front face controls -->
+            <div class="action-row" id="front-controls">
+                <button class="btn btn-primary quiz-action-btn" onclick="revealAnswer()">
+                    <i data-lucide="eye" style="width: 18px; height: 18px;"></i> Show Answer
+                </button>
+            </div>
+
+            <!-- Back face rating controls -->
+            <div class="action-row" id="back-controls" style="display: none;">
+                <button class="btn btn-danger quiz-action-btn" onclick="submitReview(false)">
+                    <i data-lucide="x" style="width: 18px; height: 18px;"></i> Hard (Incorrect)
+                </button>
+                <button class="btn btn-primary quiz-action-btn" onclick="submitReview(true)" style="background: var(--success); color: white; border-color: transparent; box-shadow: 0 4px 12px var(--success-glow);">
+                    <i data-lucide="check" style="width: 18px; height: 18px;"></i> Easy (Correct)
+                </button>
+            </div>
+
+            <!-- Keyboard shortcut cues -->
+            <div class="shortcut-legend">
+                <span><span class="key-badge">Space</span> Flip Card</span>
+                <span id="rate-shortcut-hint" style="opacity: 0.4;"><span class="key-badge">1</span> Hard</span>
+                <span id="rate-shortcut-hint-2" style="opacity: 0.4;"><span class="key-badge">2</span> Easy</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Final Dashboard Session Report (Hidden initially) -->
+    <div class="glass-panel end-screen" id="session-end-screen" style="display: none;">
+        <div class="trophy-glow">
+            <i data-lucide="award" style="width: 44px; height: 44px;"></i>
+        </div>
+        
+        <h1 class="editor-title" style="font-size: 2.25rem;">Congratulations!</h1>
+        <p style="color: var(--text-secondary); max-width: 460px; line-height: 1.6; margin-top: -0.5rem;">
+            You completed your study session. All stats have been recorded in the database.
+        </p>
+
+        <div class="metric-bubble-group">
+            <div class="metric-bubble">
+                <div class="metric-bubble-val" id="end-accuracy">0%</div>
+                <div class="metric-bubble-lbl">Accuracy</div>
+            </div>
+            <div class="metric-bubble">
+                <div class="metric-bubble-val" id="end-score">0 / 0</div>
+                <div class="metric-bubble-lbl">Score</div>
+            </div>
+        </div>
+
+        <div style="display: flex; gap: 1rem; width: 100%; max-width: 400px; margin-top: 1rem;">
+            <button class="btn btn-primary" onclick="restartSession()" style="flex: 1;">
+                <i data-lucide="rotate-ccw" style="width: 18px; height: 18px;"></i> Retry Session
+            </button>
+            <a href="{{ url_for('index') }}" class="btn btn-secondary" style="flex: 1;">
+                Dashboard
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Safe parse flashcard deck passed by Flask
+    const rawDeck = {{ cards|tojson }};
+    
+    // Core session state variables
+    let deck = [];
+    let currentIndex = 0;
+    let correctCount = 0;
+    let incorrectCount = 0;
+    let isFlipped = false;
+    let isTransitioning = false; // prevents double pressing shortcuts
+
+    const activeQuizInterface = document.getElementById('active-quiz-interface');
+    const sessionEndScreen = document.getElementById('session-end-screen');
+    const configBar = document.getElementById('config-bar');
+
+    const cardIndexIndicator = document.getElementById('card-index-indicator');
+    const sessionCorrectSpan = document.getElementById('session-correct');
+    const sessionIncorrectSpan = document.getElementById('session-incorrect');
+    const progressBar = document.getElementById('quiz-progress-bar');
+    const deckViewport = document.getElementById('deck-viewport');
+    const activeCard = document.getElementById('active-card');
+
+    // Card face text elements
+    const frontPromptText = document.getElementById('front-prompt-text');
+    const backAnswerText = document.getElementById('back-answer-text');
+    
+    // Front elements
+    const cardCatBadge = document.getElementById('card-cat-badge');
+    const cardDiffBadge = document.getElementById('card-diff-badge');
+    // Back elements
+    const cardCatBadgeBack = document.getElementById('card-cat-badge-back');
+    const cardDiffBadgeBack = document.getElementById('card-diff-badge-back');
+
+    // Controls
+    const frontControls = document.getElementById('front-controls');
+    const backControls = document.getElementById('back-controls');
+    const rateShortcutHint1 = document.getElementById('rate-shortcut-hint');
+    const rateShortcutHint2 = document.getElementById('rate-shortcut-hint-2');
+
+    // End stats
+    const endAccuracy = document.getElementById('end-accuracy');
+    const endScore = document.getElementById('end-score');
+
+    // Fisher-Yates array shuffle logic
+    function shuffleDeck(array) {
+        let currentIndex = array.length, randomIndex;
+        while (currentIndex !== 0) {
+            randomIndex = Math.floor(Math.random() * currentIndex);
+            currentIndex--;
+            [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+        }
+        return array;
+    }
+
+    // Initialize Study Session
+    function initSession() {
+        // Deep copy raw data and shuffle to make studying highly engaging!
+        deck = shuffleDeck(JSON.parse(JSON.stringify(rawDeck)));
+        currentIndex = 0;
+        correctCount = 0;
+        incorrectCount = 0;
+        
+        sessionCorrectSpan.textContent = '0';
+        sessionIncorrectSpan.textContent = '0';
+        
+        activeQuizInterface.style.display = 'flex';
+        sessionEndScreen.style.display = 'none';
+        configBar.style.opacity = '1';
+        configBar.style.pointerEvents = 'auto';
+
+        renderCard();
+    }
+
+    // Update face values of loaded card index
+    function renderCard() {
+        if (deck.length === 0) return;
+        
+        isFlipped = false;
+        deckViewport.classList.remove('flipped');
+        
+        // Render inputs
+        const currentCard = deck[currentIndex];
+        
+        frontPromptText.textContent = currentCard.front;
+        backAnswerText.textContent = currentCard.back;
+        
+        // Tags
+        cardCatBadge.textContent = currentCard.category;
+        cardCatBadgeBack.textContent = currentCard.category + " (Answer)";
+        
+        // Set difficulties
+        cardDiffBadge.textContent = currentCard.difficulty;
+        cardDiffBadgeBack.textContent = currentCard.difficulty;
+        
+        // Style badges
+        cardDiffBadge.className = 'badge badge-' + currentCard.difficulty.toLowerCase();
+        cardDiffBadgeBack.className = 'badge badge-' + currentCard.difficulty.toLowerCase();
+
+        // Control UI panels
+        frontControls.style.display = 'flex';
+        backControls.style.display = 'none';
+        rateShortcutHint1.style.opacity = '0.4';
+        rateShortcutHint2.style.opacity = '0.4';
+
+        // Index indicators
+        cardIndexIndicator.textContent = `Card ${currentIndex + 1} of ${deck.length}`;
+        const progressPercentage = (currentIndex / deck.length) * 100;
+        progressBar.style.width = `${progressPercentage}%`;
+    }
+
+    // Trigger Reveal Answer (card flip)
+    function revealAnswer() {
+        if (isTransitioning || isFlipped) return;
+        
+        isFlipped = true;
+        deckViewport.classList.add('flipped');
+        
+        frontControls.style.display = 'none';
+        backControls.style.display = 'flex';
+        rateShortcutHint1.style.opacity = '1';
+        rateShortcutHint2.style.opacity = '1';
+    }
+
+    // Tap/click card face toggle
+    function handleCardClick() {
+        if (!isFlipped) {
+            revealAnswer();
+        }
+    }
+
+    // Submit user rate response (easy / hard) via AJAX background api
+    function submitReview(success) {
+        if (isTransitioning || !isFlipped) return;
+        isTransitioning = true;
+        
+        const currentCard = deck[currentIndex];
+        
+        // Local state increments
+        if (success) {
+            correctCount++;
+            sessionCorrectSpan.textContent = correctCount;
+        } else {
+            incorrectCount++;
+            sessionIncorrectSpan.textContent = incorrectCount;
+        }
+
+        // Fire asynchronous SQLite update
+        fetch(`/api/review/${currentCard.id}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ success: success })
+        })
+        .then(response => response.json())
+        .then(data => {
+            console.log("Stats synced:", data);
+        })
+        .catch(err => {
+            console.error("Failed to sync card review stats:", err);
+        });
+
+        // Trigger slide animation
+        const slideClass = success ? 'slide-right' : 'slide-left';
+        activeCard.classList.add(slideClass);
+
+        setTimeout(() => {
+            // Unflip and reset transition classes
+            activeCard.classList.remove(slideClass);
+            currentIndex++;
+            
+            if (currentIndex >= deck.length) {
+                // Complete session dashboard
+                showEndScreen();
+            } else {
+                // Render next card
+                activeCard.classList.add('slide-in');
+                renderCard();
+                setTimeout(() => {
+                    activeCard.classList.remove('slide-in');
+                    isTransitioning = false;
+                }, 400);
+            }
+        }, 350);
+    }
+
+    // Show Session Complete Screen
+    function showEndScreen() {
+        progressBar.style.width = '100%';
+        cardIndexIndicator.textContent = `Completed ${deck.length} of ${deck.length}`;
+        
+        // Hide standard interface
+        activeQuizInterface.style.display = 'none';
+        
+        // Display completion reports
+        sessionEndScreen.style.display = 'flex';
+        configBar.style.opacity = '0.3';
+        configBar.style.pointerEvents = 'none';
+
+        // Calculate scores
+        const accuracy = deck.length > 0 ? Math.round((correctCount / deck.length) * 100) : 0;
+        
+        endAccuracy.textContent = `${accuracy}%`;
+        endScore.textContent = `${correctCount} / ${deck.length}`;
+        
+        isTransitioning = false;
+    }
+
+    // Restart study mode handler
+    function restartSession() {
+        initSession();
+    }
+
+    // Listen to Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+        // Skip shortcuts if user is typing in filter inputs
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') {
+            return;
+        }
+
+        if (sessionEndScreen.style.display === 'none' && deck.length > 0) {
+            // Spacebar: toggle card flip
+            if (e.key === ' ' || e.code === 'Space') {
+                e.preventDefault(); // stop browser scroll down
+                if (!isFlipped) {
+                    revealAnswer();
+                }
+            }
+            // Key 1: Hard / Incorrect
+            else if ((e.key === '1' || e.key === 'h' || e.key === 'H') && isFlipped) {
+                submitReview(false);
+            }
+            // Key 2: Easy / Correct
+            else if ((e.key === '2' || e.key === 'e' || e.key === 'E') && isFlipped) {
+                submitReview(true);
+            }
+        }
+    });
+
+    // Start Session on load
+    document.addEventListener('DOMContentLoaded', () => {
+        initSession();
+    });
+</script>
+{% endblock %}
